@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using GorevTakipSistemi.Data;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
-
 namespace GorevTakipSistemi
 {
     public class Program

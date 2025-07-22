@@ -1,12 +1,97 @@
-﻿@{
-    ViewData["Title"] = "Kullanıcı Paneli";
+﻿@model GorevTakipSistemi.ViewModels.UserDashboardViewModel
+@{
+    ViewData["Title"] = "Kontrol Paneli";
 }
 
-<h1>Hoş Geldiniz, Kullanıcı!</h1>
-<p>Bu sizin kişisel görev panelinizdir.</p>
-<p>Giriş Yapan Kullanıcı: @ViewData["Username"]</p>
-<p>Rolü: @User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</p>
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8 col-md-10">
 
-<p>
-    <a asp-action="Index" asp-controller="Task" class="btn btn-primary">Görevlerimi Görüntüle</a>
-</p>
+            <div class="text-center mb-5">
+                <h1 class="display-4 text-primary">Hoş Geldiniz, @User.Identity.Name!</h1>
+                <p class="lead text-muted">Bu sizin kişisel görev yönetim panelinizdir.</p>
+                <p class="mt-3">
+                    <span class="badge bg-secondary fs-5 me-2">Rol: @User.IsInRole("Admin") ? "Yönetici" : "Kullanıcı"</span>
+                    @if (User.IsInRole("Admin"))
+                    {
+                        <span class="badge bg-info text-dark fs-5">Tüm Görevlere Erişebilir</span>
+                    }
+                </p>
+            </div>
+
+            @* Görev Özet Kartları *@
+            <div class="row text-center mb-5">
+                <div class="col-md-6 col-lg-3 mb-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body">
+                            <i class="fas fa-tasks fa-3x text-primary mb-3"></i>
+                            <h5 class="card-title">Toplam Görevler</h5>
+                            <p class="card-text fs-4 fw-bold">@(Model?.TotalTasks ?? 0)</p>
+                            <a asp-action="Index" asp-controller="Task" class="stretched-link"></a>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-3 mb-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body">
+                            <i class="fas fa-hourglass-half fa-3x text-warning mb-3"></i>
+                            <h5 class="card-title">Bekleyen Görevler</h5>
+                            <p class="card-text fs-4 fw-bold">@(Model?.PendingTasks ?? 0)</p>
+                            <a asp-action="Index" asp-controller="Task" asp-route-status="Beklemede" class="stretched-link"></a>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-3 mb-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body">
+                            <i class="fas fa-play-circle fa-3x text-info mb-3"></i>
+                            <h5 class="card-title">Devam Eden Görevler</h5>
+                            <p class="card-text fs-4 fw-bold">@(Model?.InProgressTasks ?? 0)</p>
+                            <a asp-action="Index" asp-controller="Task" asp-route-status="Devam Ediyor" class="stretched-link"></a>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-3 mb-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body">
+                            <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+                            <h5 class="card-title">Tamamlanan Görevler</h5>
+                            <p class="card-text fs-4 fw-bold">@(Model?.CompletedTasks ?? 0)</p>
+                            <a asp-action="Index" asp-controller="Task" asp-route-status="Tamamlandı" class="stretched-link"></a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Hızlı Erişim Butonları - DÜZENLENMİŞ HALİ *@
+            <div class="d-grid gap-3 d-sm-flex justify-content-sm-center mb-5">
+                <a asp-action="Index" asp-controller="Task" class="btn btn-primary btn-lg px-4">
+                    <i class="fas fa-list-ul me-2"></i>Tüm Görevlerimi Görüntüle
+                </a>
+
+                @* Şifre Değiştir butonu diğerleriyle aynı seviyede ve hizalı *@
+                <a asp-action="ChangePassword" asp-controller="Account" class="btn btn-warning btn-lg px-4">
+                    <i class="fas fa-key me-2"></i>Şifremi Değiştir
+                </a>
+
+                @if (User.IsInRole("Admin"))
+                {
+                    <a asp-action="Create" asp-controller="Task" class="btn btn-success btn-lg px-4">
+                        <i class="fas fa-plus-circle me-2"></i>Yeni Görev Oluştur
+                    </a>
+                    <a asp-action="Index" asp-controller="Admin" class="btn btn-secondary btn-lg px-4">
+                        <i class="fas fa-users-cog me-2"></i>Admin Paneline Git
+                    </a>
+                }
+                
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        
+    </script>
+}

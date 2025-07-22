@@ -6,8 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using System.Text;
-using System.Linq;
-using System.IO;
 using System.Security.Claims; 
 
 namespace GorevTakipSistemi.Controllers
@@ -23,25 +21,88 @@ namespace GorevTakipSistemi.Controllers
             _hostEnvironment = hostEnvironment;
         }
 
+
+        // Toplam görev sayısını döndüren Action (Admin rolü gerekli)
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> GetTotalTaskCount()
+        {
+            try
+            {
+                var totalTasks = await _context.Tasks.CountAsync();
+                return Ok(totalTasks); // Başarılıysa sayıyı döndür
+            }
+            catch (Exception ex)
+            {
+                // Hata durumunda loglama yapabilir veya hata mesajı döndürebilirsiniz.
+                // Örneğin: Logger.LogError(ex, "Görev sayısı çekilirken hata oluştu.");
+                return StatusCode(500, "Görev sayısı alınamadı."); // Sunucu hatası döndür
+            }
+        }
+
+        // Tamamlanmış görev sayısını döndüren Action (Admin rolü gerekli)
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> GetCompletedTaskCount()
+        {
+            try
+            {
+                var completedTasks = await _context.Tasks.CountAsync(t => t.Status == "Tamamlandı");
+                return Ok(completedTasks); // Başarılıysa sayıyı döndür
+            }
+            catch (Exception ex)
+            {
+                // Logger.LogError(ex, "Tamamlanmış görev sayısı çekilirken hata oluştu.");
+                return StatusCode(500, "Tamamlanmış görev sayısı alınamadı.");
+            }
+        }
+
+        [Authorize(Roles = "Admin")] // Bu sayfayı sadece adminlerin görmesini istiyorsanız
+        public async Task<IActionResult> CompletedTasks()
+        {
+            var completedTasks = await _context.Tasks
+                                               .Include(t => t.AssignedUser) // Kullanıcı bilgilerini de çekiyoruz
+                                               .Where(t => t.Status == GorevTakipSistemi.Models.TaskStatus.Tamamlandı.ToString())
+                                               .ToListAsync();
+
+            // Bu listeyi, tüm görevlerin listelendiği Task/Index.cshtml view'ına gönderebiliriz.
+            // Böylece ayrı bir view dosyası oluşturmanıza gerek kalmaz.
+            return View("Index", completedTasks);
+        }
+
         // GET: Task (Görev Listeleme)
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(string? statusFilter = null) // statusFilter parametresini ekledik ve varsayılan null verdik
         {
             var isAdmin = User.IsInRole(GorevTakipSistemi.Models.UserRole.Admin.ToString());
             IQueryable<GorevTakipSistemi.Models.Task> applicationDbContext = _context.Tasks.Include(t => t.AssignedUser);
 
-            if (!isAdmin)
+            if (isAdmin)
+            {
+                // Admin ise ve bir durum filtresi varsa uygula
+                if (!string.IsNullOrEmpty(statusFilter))
+                {
+                    applicationDbContext = applicationDbContext.Where(t => t.Status == statusFilter);
+                }
+                // Admin ise ve filtre yoksa, tüm görevleri gösterir (Include ile zaten çekiyor)
+            }
+            else // Kullanıcı normal bir "User" rolündeyse
             {
                 var userIdString = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 if (userIdString == null || !int.TryParse(userIdString, out int currentUserId))
                 {
                     TempData["ErrorMessage"] = "Kullanıcı bilgisi alınamadı. Lütfen tekrar giriş yapın.";
-                    return RedirectToAction("Login", "Account"); // Ya da boş liste döndür
+                    return RedirectToAction("Login", "Account");
                 }
+                // Sadece kendi görevlerini göster
                 applicationDbContext = applicationDbContext.Where(t => t.AssignedUserId == currentUserId);
-            }
-            return View(await applicationDbContext.ToListAsync());
-        }
 
+            }
+
+     
+            var tasks = await applicationDbContext.ToListAsync();
+
+          
+
+            return View(tasks);
+        }
         // GET: Task/Details/5 (Görev Detayları)
         public async Task<IActionResult> Details(int? id)
         {
@@ -77,16 +138,13 @@ namespace GorevTakipSistemi.Controllers
         }
 
 
-        // POST: Task/Create (Yeni Görev Ekleme İşlemi)
         [HttpPost]
         [Authorize(Roles = "Admin")]
-        [ValidateAntiForgeryToken] // CSRF saldırılarına karşı koruma
-        public async Task<IActionResult> Create(CreateTaskViewModel viewModel, IFormFile? imageFile) 
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(CreateTaskViewModel viewModel, IFormFile? imageFile)
         {
-            
             ModelState.Remove("AssignedUser");
             ModelState.Remove("Messages");
-
 
             if (viewModel.AssignedUserId == 0)
             {
@@ -101,73 +159,76 @@ namespace GorevTakipSistemi.Controllers
                 }
             }
 
-           
             if (!ModelState.IsValid)
             {
                 StringBuilder errorMessages = new StringBuilder();
-                errorMessages.AppendLine("Görev eklenemedi. Lütfen hataları düzeltin:");
+                errorMessages.AppendLine("Görev eklenemedi. Lütfen hataları düzeltin:<br>");
                 foreach (var modelStateEntry in ModelState.Values)
                 {
                     foreach (var error in modelStateEntry.Errors)
                     {
                         if (!string.IsNullOrEmpty(error.ErrorMessage))
                         {
-                            errorMessages.AppendLine($"- {error.ErrorMessage}");
+                            errorMessages.Append($"- {error.ErrorMessage}<br>");
                         }
                         else if (error.Exception != null)
                         {
-                            errorMessages.AppendLine($"- Bir hata oluştu: {error.Exception.Message}");
+                            errorMessages.Append($"- Bir hata oluştu: {error.Exception.Message}<br>");
                         }
                     }
                 }
-                TempData["ErrorMessage"] = errorMessages.ToString();
+
+                // HATA MESAJI İÇİN ARTIK ViewData KULLANIYORUZ
+                ViewData["ErrorMessage"] = errorMessages.ToString(); // <-- BURASI DEĞİŞTİ
 
                 var users = await _context.Users.ToListAsync();
                 ViewData["AssignedUserId"] = new SelectList(users, "Id", "Username", viewModel.AssignedUserId);
-                return View(viewModel); 
+                return View(viewModel); // Aynı View'a geri dönüyoruz
             }
 
-            
-            var task = new GorevTakipSistemi.Models.Task
+            // Görev oluşturma ve görsel yükleme mantığı...
+            try
             {
-                Title = viewModel.Title,
-                Description = viewModel.Description,
-                AssignedUserId = viewModel.AssignedUserId,
-                Status = GorevTakipSistemi.Models.TaskStatus.Beklemede.ToString(), 
-                CreatedDate = DateTime.Now,
-                StartDate = null
-            };
-
-            // Görsel yükleme
-            if (imageFile != null && imageFile.Length > 0)
-            {
-                
-                string uploadsFolder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot/images");
-              
-                if (!Directory.Exists(uploadsFolder))
+                var task = new GorevTakipSistemi.Models.Task
                 {
-                    Directory.CreateDirectory(uploadsFolder);
+                    Title = viewModel.Title,
+                    Description = viewModel.Description,
+                    AssignedUserId = viewModel.AssignedUserId,
+                    Status = GorevTakipSistemi.Models.TaskStatus.Beklemede.ToString(),
+                    CreatedDate = DateTime.Now,
+                    StartDate = null
+                };
+
+                if (imageFile != null && imageFile.Length > 0)
+                {
+                    string uploadsFolder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot/images");
+                    if (!Directory.Exists(uploadsFolder))
+                    {
+                        Directory.CreateDirectory(uploadsFolder);
+                    }
+                    string fileExtension = Path.GetExtension(imageFile.FileName).ToLowerInvariant();
+                    string uniqueFileName = Guid.NewGuid().ToString() + fileExtension;
+                    string filePath = Path.Combine(uploadsFolder, uniqueFileName);
+
+                    using (var fileStream = new FileStream(filePath, FileMode.Create))
+                    {
+                        await imageFile.CopyToAsync(fileStream);
+                    }
+                    task.ImagePath = "images/" + uniqueFileName;
                 }
 
-                string fileExtension = Path.GetExtension(imageFile.FileName).ToLowerInvariant();
-                string uniqueFileName = Guid.NewGuid().ToString() + "_" + imageFile.FileName;
-                string filePath = Path.Combine(uploadsFolder, uniqueFileName);
-
-                // Dosyayı kaydet
-                using (var fileStream = new FileStream(filePath, FileMode.Create))
-                {
-                    await imageFile.CopyToAsync(fileStream);
-                }
-                
-                task.ImagePath = "images/" + uniqueFileName;
+                _context.Add(task);
+                await _context.SaveChangesAsync();
+                TempData["SuccessMessage"] = "Görev başarıyla eklendi. "; // Başarılı için TempData kalsın (çünkü RedirectToAction var)
+                return RedirectToAction(nameof(Index)); // Başarılı olunca Index sayfasına yönlendirilir
             }
-
-            _context.Add(task);
-            await _context.SaveChangesAsync();
-            TempData["SuccessMessage"] = "Görev başarıyla eklendi.";
-            return RedirectToAction(nameof(Index));
+            catch (Exception ex)
+            {
+                // Genel bir sunucu hatası olursa, yine TempData ile yönlendirme sonrası mesaj gönderelim
+                TempData["ErrorMessage"] = $"Sunucu hatası: {ex.Message}"; // Bu durumda da hata mesajını SweetAlert ile göstermek için TempData kullanırız
+                return RedirectToAction(nameof(Index)); // veya başka bir genel hata sayfasına
+            }
         }
-
 
 
         // GET: Task/Edit/5
@@ -441,6 +502,7 @@ namespace GorevTakipSistemi.Controllers
             TempData["SuccessMessage"] = "Görev başarıyla silindi.";
             return RedirectToAction(nameof(Index));
         }
+
 
         private bool TaskExists(int id)
         {

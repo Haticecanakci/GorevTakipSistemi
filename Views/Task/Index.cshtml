@@ -4,42 +4,67 @@
     ViewData["Title"] = "Görevler";
 }
 
+@* GetStatusBadgeClass metodu C# tarafında burada tanımlanır *@
+@functions {
+    public string GetStatusBadgeClass(string status)
+    {
+        switch (status)
+        {
+            case "Yeni":
+                return "bg-primary"; // Mavi
+            case "Devam Ediyor":
+                return "bg-info text-dark"; // Açık Mavi/Turkuaz
+            case "Beklemede":
+                return "bg-warning text-dark"; // Sarı
+            case "Tamamlandı":
+                return "bg-success"; // Yeşil
+            case "İptal Edildi":
+                return "bg-danger"; // Kırmızı
+            default:
+                return "bg-secondary"; // Gri
+        }
+    }
+}
+
 <h1 class="mb-4">Görev Listesi</h1>
 
-@if (TempData["SuccessMessage"] != null)
-{
-    <div class="alert alert-success" role="alert">
-        @TempData["SuccessMessage"]
-    </div>
-}
-@if (TempData["ErrorMessage"] != null)
-{
-    <div class="alert alert-danger" role="alert">
-        @TempData["ErrorMessage"]
-    </div>
-}
 
-@if (User.IsInRole("Admin"))
-{
-    <p>
-        <a asp-action="Create" class="btn btn-primary mb-3">Yeni Görev Ekle</a>
-    </p>
-}
+
+<div class="d-flex justify-content-between mb-3">
+    @if (User.IsInRole("User"))
+    {
+        <div>
+            <a asp-action="Index" asp-controller="User" class="btn btn-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Geri Dön
+            </a>
+        </div>
+    }
+
+    @if (User.IsInRole("Admin"))
+    {
+        <div>
+            <a asp-action="Create" class="btn btn-primary me-2">
+                <i class="fas fa-plus-circle me-2"></i>Yeni Görev Ekle
+            </a>
+            <a asp-action="Index" asp-controller="Admin" class="btn btn-secondary">
+                <i class="fas fa-arrow-left me-2"></i>Geri Dön
+            </a>
+        </div>
+    }
+</div>
 
 <div class="table-responsive">
-    <table class="table table-striped table-hover">
+    <table id="tasksTable" class="table table-striped table-hover table-bordered">
         <thead class="thead-dark">
             <tr>
-                <th>Başlık</th>
-                <th>Açıklama</th>
-                <th>Durum</th>
-                <th>Atanan Kullanıcı</th>
-                <th>Oluşturulma Tarihi</th>
-                <th>Son Güncelleme</th>
-                <th>Tamamlanma Tarihi</th>
-                <th></th> @* Ayrı sütunlar için boş başlık *@
-                <th></th>
-                <th></th>
+                <th>@Html.DisplayNameFor(model => model.Title)</th>
+                <th>@Html.DisplayNameFor(model => model.Description)</th>
+                <th>@Html.DisplayNameFor(model => model.Status)</th>
+                <th>@Html.DisplayNameFor(model => model.AssignedUser.Username)</th>
+                <th>@Html.DisplayNameFor(model => model.CreatedDate)</th>
+                <th>Başlama Tarihi</th> 
+                <th>Tamamlanma Tarihi</th> 
+                <th class="text-center">İşlemler</th>
             </tr>
         </thead>
         <tbody>
@@ -53,7 +78,7 @@
                         @Html.DisplayFor(modelItem => item.Description)
                     </td>
                     <td>
-                        @Html.DisplayFor(modelItem => item.Status)
+                        <span class="badge @GetStatusBadgeClass(item.Status)">@Html.DisplayFor(modelItem => item.Status)</span>
                     </td>
                     <td>
                         @Html.DisplayFor(modelItem => item.AssignedUser.Username)
@@ -67,20 +92,94 @@
                     <td>
                         @(item.CompletionDate.HasValue ? item.CompletionDate.Value.ToString("dd.MM.yyyy HH:mm") : "N/A")
                     </td>
-                    <td>
-                        <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-info">Düzenle</a>
-                    </td>
-                    <td>
-                        <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-secondary">Detaylar</a>
-                    </td>
-                    <td>
-                        @if (User.IsInRole("Admin"))
-                        {
-                            <a asp-action="Delete" asp-route-id="@item.Id" class="btn btn-sm btn-danger">Sil</a>
-                        }
+                    <td class="text-center">
+                        <div class="btn-group" role="group" aria-label="Görev İşlemleri">
+                            <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-warning" title="Düzenle">
+                                <i class="fas fa-edit"></i>
+                            </a>
+                            <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-info" title="Detaylar">
+                                <i class="fas fa-info-circle"></i>
+                            </a>
+                            @if (User.IsInRole("Admin"))
+                            {
+                                @* Silme butonu için JavaScript onayı eklendi *@
+                                <button type="button" class="btn btn-sm btn-danger delete-task-btn" data-id="@item.Id" title="Sil">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>
+                            }
+                        </div>
                     </td>
                 </tr>
             }
         </tbody>
     </table>
 </div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+
+    <script>
+        $(document).ready(function() {
+            // DataTables başlatma
+            $('#tasksTable').DataTable({
+                "language": {
+                    "url": "//cdn.datatables.net/plug-ins/1.11.5/i18n/tr.json" // Türkçe dil desteği
+                },
+                "order": [[4, "desc"]] // CreatedDate (4. sütun) varsayılan olarak azalan sıralama
+            });
+
+            // SweetAlert2 ile başarı/hata mesajlarını gösterme
+            var successMessage = '@TempData["SuccessMessage"]';
+            var errorMessage = '@TempData["ErrorMessage"]';
+
+            if (successMessage && successMessage !== '') {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Başarılı!',
+                    text: successMessage,
+                    showConfirmButton: false,
+                    timer: 3000
+                });
+            }
+
+            if (errorMessage && errorMessage !== '') {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Hata!',
+                    text: errorMessage,
+                    showConfirmButton: false,
+                    timer: 3000
+                });
+            }
+
+            // SweetAlert2 ile silme onayı
+            $('.delete-task-btn').on('click', function() {
+                var taskId = $(this).data('id'); // data-id attribute'ünden görevin ID'sini al
+
+                Swal.fire({
+                    title: 'Emin misiniz?',
+                    text: "Bu görevi silmek istediğinizden emin misiniz? Bu işlem geri alınamaz!",
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#3085d6',
+                    confirmButtonText: 'Evet, sil!',
+                    cancelButtonText: 'Hayır, vazgeç!'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        // Kullanıcı onayladıysa, görevi silmek için POST isteği gönder
+                        var form = $('<form action="/Task/Delete" method="post" style="display:none;"></form>');
+                        form.append('<input type="hidden" name="id" value="' + taskId + '" />');
+                        form.append('@Html.AntiForgeryToken()'); // Anti-Forgery Token eklemeyi unutmayın!
+                        $('body').append(form);
+                        form.submit();
+                    }
+                });
+            });
+        });
+
+      
+    </script>
+}

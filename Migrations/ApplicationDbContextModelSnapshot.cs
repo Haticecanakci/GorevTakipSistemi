@@ -22,37 +22,6 @@ namespace GorevTakipSistemi.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("GorevTakipSistemi.Models.Message", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("Content")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<int>("SenderId")
-                        .HasColumnType("int");
-
-                    b.Property<DateTime>("SentDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int>("TaskId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SenderId");
-
-                    b.HasIndex("TaskId");
-
-                    b.ToTable("Messages");
-                });
-
             modelBuilder.Entity("GorevTakipSistemi.Models.Task", b =>
                 {
                     b.Property<int>("Id")
@@ -135,25 +104,6 @@ namespace GorevTakipSistemi.Migrations
                     b.ToTable("Users");
                 });
 
-            modelBuilder.Entity("GorevTakipSistemi.Models.Message", b =>
-                {
-                    b.HasOne("GorevTakipSistemi.Models.User", "Sender")
-                        .WithMany()
-                        .HasForeignKey("SenderId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("GorevTakipSistemi.Models.Task", "Task")
-                        .WithMany("Messages")
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Sender");
-
-                    b.Navigation("Task");
-                });
-
             modelBuilder.Entity("GorevTakipSistemi.Models.Task", b =>
                 {
                     b.HasOne("GorevTakipSistemi.Models.User", "AssignedUser")
@@ -163,11 +113,6 @@ namespace GorevTakipSistemi.Migrations
                         .IsRequired();
 
                     b.Navigation("AssignedUser");
-                });
-
-            modelBuilder.Entity("GorevTakipSistemi.Models.Task", b =>
-                {
-                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("GorevTakipSistemi.Models.User", b =>
